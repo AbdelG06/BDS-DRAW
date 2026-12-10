@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#071329">
+    <meta name="description" content="Tirage physique et manuel des groupes du tournoi de football BDS.">
+    <title>BDS Football Draw </title>
+    <link rel="stylesheet" href="styles.css">
+  </head>
+  <body>
+    <div class="app-shell">
+      <header class="topbar">
+        <div class="identity">
+          <img class="bds-logo" src="bdslogo.PNG" alt="Logo officiel BDS" data-asset="BDS">
+          <div class="identity-copy">
+            <label class="sr-only" for="competition-name">Nom de la compétition</label>
+            <input id="competition-name" class="competition-name" value="BDS FOOTBALL TOURNAMENT" maxlength="48" aria-label="Nom de la compétition, modifiable">
+            <p class="event-label">OFFICIAL GROUP DRAW</p>
+          </div>
+        </div>
+
+        <div class="progress-block">
+          <div class="progress-copy">
+            <span class="progress-title">ÉQUIPES PLACÉES</span>
+            <strong id="progress-value">0 <span>/ 16</span></strong>
+          </div>
+          <div class="progress-track" role="progressbar" aria-label="Progression du tirage" aria-valuemin="0" aria-valuemax="16" aria-valuenow="0">
+            <span id="progress-fill"></span>
+          </div>
+        </div>
+
+        <div class="toolbar" aria-label="Commandes de l'organisateur">
+          <button type="button" class="tool-button" id="undo-button" title="Annuler le dernier changement" disabled>
+            <span aria-hidden="true">↶</span><span class="tool-label">ANNULER</span>
+          </button>
+          <button type="button" class="tool-button" id="fullscreen-button">
+            <span aria-hidden="true">⛶</span><span class="tool-label">MODE PLEIN ÉCRAN</span>
+          </button>
+          <button type="button" class="tool-button export-button" id="export-button" aria-label="Exporter le résultat en PNG" disabled>
+            <span aria-hidden="true">↓</span><span class="tool-label">EXPORT PNG</span>
+          </button>
+          <label class="sr-only" for="export-format">Format d’exportation</label>
+          <select id="export-format" class="format-select" aria-label="Format d’exportation">
+            <option value="landscape">Paysage · 1920 × 1080</option>
+            <option value="portrait">Instagram · 1080 × 1350</option>
+            <option value="landscape-4k">4K · 3840 × 2160</option>
+            <option value="portrait-2x">Instagram 2× · 2160 × 2700</option>
+          </select>
+          <button type="button" class="tool-button reset-button" id="reset-button" aria-label="Réinitialiser le tirage">
+            <span aria-hidden="true">↻</span><span class="tool-label">RÉINITIALISER</span>
+          </button>
+        </div>
+      </header>
+
+      <div class="completion-banner" id="completion-banner" hidden>
+        <span class="completion-star" aria-hidden="true">✦</span>
+        <span>THE GROUPS ARE SET</span>
+        <span class="completion-note">OFFICIAL GROUP DRAW RESULTS</span>
+      </div>
+
+      <main class="draw-layout">
+        <section class="groups-section" aria-labelledby="groups-heading">
+          <div class="section-heading">
+            <div>
+              <p class="section-kicker">LE TIRAGE OFFICIEL</p>
+              <h1 id="groups-heading">LES GROUPES</h1>
+            </div>
+            <p class="section-hint" id="selection-hint">Sélectionnez un club, puis déposez-le dans un groupe.</p>
+          </div>
+          <div class="groups-grid" id="groups-grid" aria-live="polite"></div>
+        </section>
+
+        <section class="teams-section" aria-labelledby="teams-heading">
+          <div class="teams-heading">
+            <div class="teams-title">
+              <p class="section-kicker">LE BOL OFFICIEL</p>
+              <h2 id="teams-heading">ÉQUIPES DISPONIBLES <span id="available-count">16</span></h2>
+            </div>
+            <p class="teams-instruction"><span class="instruction-dot"></span> Tirage physique · Placement manuel</p>
+          </div>
+          <div class="team-grid" id="team-grid" aria-label="Cartes des équipes disponibles"></div>
+        </section>
+      </main>
+
+      <footer class="statusbar">
+        <p id="status-message" role="status" aria-live="polite">En attente du tirage physique — choisissez l’équipe révélée dans le bol.</p>
+        <span class="status-brand">BDS <i>•</i> OFFICIAL DRAW</span>
+      </footer>
+    </div>
+    <div class="drag-ghost" id="drag-ghost" aria-hidden="true" hidden></div>
+    <script src="app.js"></script>
+  </body>
+</html>
