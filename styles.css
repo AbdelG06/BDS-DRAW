@@ -89,10 +89,9 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px s
   height: clamp(58px, 5.2vw, 82px);
   flex: 0 0 auto;
   object-fit: contain;
-  border: 2px solid rgba(239, 201, 106, .68);
-  border-radius: 50%;
-  background: white;
-  box-shadow: 0 0 28px rgba(239, 201, 106, .1);
+  object-position: center;
+  border: 0;
+  background: transparent;
 }
 .identity-copy { min-width: 0; }
 .competition-name {
@@ -278,14 +277,45 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px s
 @keyframes slot-fill { from { opacity: .35; transform: translateY(5px) scale(.98); } to { opacity: 1; transform: translateY(0) scale(1); } }
 @keyframes nudge { 25% { transform: translateX(-3px); } 75% { transform: translateX(3px); } }
 .slot-number { flex: 0 0 23px; color: #63748f; font-size: .64rem; font-weight: 800; }
-.slot-logo {
-  width: clamp(32px, 3.2vh, 44px);
-  height: clamp(32px, 3.2vh, 44px);
+.team-logo-frame {
+  display: grid;
+  width: clamp(64px, 4vw, 76px);
+  height: clamp(64px, 4vw, 76px);
   flex: 0 0 auto;
+  place-items: center;
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, .76);
+  border-radius: 12px;
+  background: #fbfbfd;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, .22), inset 0 0 0 1px rgba(8, 20, 39, .06);
+  transition: box-shadow .22s ease, transform .22s ease;
+}
+.team-logo-frame img {
+  display: block;
+  width: 100%;
+  height: 100%;
   object-fit: contain;
-  border: 1px solid rgba(239, 201, 106, .3);
-  border-radius: 7px;
-  background: #f8f8f8;
+  object-position: center;
+  transform: scale(var(--logo-scale, 1));
+  image-rendering: auto;
+}
+.slot-logo-frame {
+  width: clamp(38px, 4.2vh, 52px);
+  height: clamp(38px, 4.2vh, 52px);
+  border-color: rgba(239, 201, 106, .34);
+  border-radius: 8px;
+}
+.team-card[data-team="Eibar"] .team-logo-frame,
+.team-card[data-team="Atlatico"] .team-logo-frame,
+.team-card[data-team="M7"] .team-logo-frame,
+.team-card[data-team="GialloNero"] .team-logo-frame,
+.drop-slot[data-team="Eibar"] .slot-logo-frame,
+.drop-slot[data-team="Atlatico"] .slot-logo-frame,
+.drop-slot[data-team="M7"] .slot-logo-frame,
+.drop-slot[data-team="GialloNero"] .slot-logo-frame {
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
 .slot-team-name { overflow: hidden; font-size: clamp(.68rem, .88vw, .9rem); font-weight: 750; text-overflow: ellipsis; white-space: nowrap; }
 .remove-team {
@@ -331,35 +361,51 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px s
 .instruction-dot { width: 6px; height: 6px; border-radius: 50%; background: #70d6b0; box-shadow: 0 0 11px rgba(112, 214, 176, .65); }
 .team-grid {
   display: grid;
-  width: min(100%, 1560px);
+  width: min(100%, 1800px);
   grid-template-columns: repeat(8, minmax(0, 1fr));
-  gap: 8px;
+  gap: clamp(8px, .65vw, 12px);
   margin-right: auto;
   margin-left: auto;
 }
 .team-card {
   display: flex;
   min-width: 0;
-  min-height: 61px;
+  min-height: clamp(94px, 6vw, 110px);
   align-items: center;
-  gap: clamp(6px, .7vw, 11px);
-  padding: 7px clamp(7px, .8vw, 12px);
-  border: 1px solid rgba(157, 177, 211, .15);
-  border-radius: 9px;
-  background: linear-gradient(135deg, rgba(19, 35, 60, .86), rgba(10, 23, 42, .88));
-  color: #e1e6f0;
+  gap: clamp(8px, .65vw, 12px);
+  padding: 9px clamp(8px, .5vw, 10px);
+  border: 1px solid rgba(157, 177, 211, .2);
+  border-radius: 13px;
+  background: linear-gradient(142deg, rgba(21, 41, 71, .97), rgba(9, 22, 43, .96));
+  box-shadow: 0 7px 17px rgba(0, 0, 0, .2), inset 0 1px 0 rgba(255, 255, 255, .035);
+  color: #f0f3f9;
   cursor: grab;
   text-align: left;
   touch-action: none;
   user-select: none;
-  transition: transform .18s ease, border-color .18s ease, background .18s ease, box-shadow .18s ease, opacity .18s ease;
+  transition: transform .2s ease, border-color .2s ease, background .2s ease, box-shadow .2s ease, opacity .2s ease;
   animation: team-in .38s ease both;
 }
-.team-card:hover { transform: translateY(-2px); border-color: rgba(239, 201, 106, .48); background: #142744; box-shadow: 0 8px 18px rgba(0, 0, 0, .2); }
-.team-card.is-selected { transform: translateY(-2px); border-color: var(--gold); background: rgba(239, 201, 106, .11); box-shadow: 0 0 0 1px rgba(239, 201, 106, .17), 0 6px 19px rgba(0, 0, 0, .22); }
-.team-card.is-dragging, .drop-slot.is-dragging { opacity: .22; }
-.team-card img { width: clamp(35px, 4.1vh, 50px); height: clamp(35px, 4.1vh, 50px); flex: 0 0 auto; object-fit: contain; border-radius: 7px; background: #f8f8f8; }
-.team-card span { overflow: hidden; font-size: clamp(.62rem, .72vw, .78rem); font-weight: 750; text-overflow: ellipsis; white-space: nowrap; }
+.team-card:hover {
+  z-index: 1;
+  transform: translateY(-3px);
+  border-color: rgba(255, 224, 154, .88);
+  background: linear-gradient(142deg, rgba(27, 51, 86, .99), rgba(12, 29, 55, .99));
+  box-shadow: 0 12px 25px rgba(0, 0, 0, .3), 0 0 18px rgba(239, 201, 106, .12);
+}
+.team-card:hover .team-logo-frame { transform: scale(1.035); box-shadow: 0 5px 15px rgba(0, 0, 0, .26); }
+.team-card:focus-visible { z-index: 1; border-color: var(--gold-bright); box-shadow: 0 0 0 2px rgba(255, 224, 154, .26), 0 10px 24px rgba(0, 0, 0, .28); }
+.team-card.is-selected {
+  z-index: 1;
+  transform: translateY(-2px);
+  border-color: var(--gold-bright);
+  background: linear-gradient(142deg, rgba(91, 71, 34, .48), rgba(22, 36, 58, .98));
+  box-shadow: 0 0 0 2px rgba(239, 201, 106, .2), 0 9px 23px rgba(0, 0, 0, .28), 0 0 20px rgba(239, 201, 106, .15);
+}
+.team-card.is-selected .team-logo-frame { box-shadow: 0 0 0 2px rgba(255, 224, 154, .55), 0 5px 15px rgba(0, 0, 0, .28); }
+.team-card.is-dragging { z-index: 2; transform: scale(1.035); opacity: .82; box-shadow: 0 17px 32px rgba(0, 0, 0, .44), 0 0 0 2px rgba(255, 224, 154, .7); }
+.drop-slot.is-dragging { opacity: .22; }
+.team-card span:not(.team-logo-frame) { overflow: hidden; font-size: clamp(.72rem, .84vw, .96rem); font-weight: 750; letter-spacing: .01em; text-overflow: ellipsis; white-space: nowrap; }
 @keyframes team-in { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: translateY(0); } }
 
 .statusbar { display: flex; min-height: 29px; align-items: center; justify-content: space-between; gap: 14px; border-top: 1px solid var(--line); }
@@ -414,6 +460,10 @@ html:fullscreen .team-card, html:-webkit-full-screen .team-card { min-height: cl
   .team-card { min-height: 58px; }
 }
 
+@media (max-width: 1480px) and (min-width: 701px) {
+  .team-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+
 @media (max-width: 700px) {
   .app-shell { min-height: 100vh; padding: 14px 12px 10px; }
   .topbar { grid-template-columns: 1fr auto; gap: 12px; min-height: auto; padding-bottom: 13px; }
@@ -445,7 +495,7 @@ html:fullscreen .team-card, html:-webkit-full-screen .team-card { min-height: cl
   .group-count { font-size: .55rem; }
   .drop-slot { min-height: 40px; gap: 5px; padding: 4px 5px; border-radius: 6px; }
   .slot-number { flex-basis: 16px; font-size: .54rem; }
-  .slot-logo { width: 31px; height: 31px; border-radius: 5px; }
+  .slot-logo-frame { width: 31px; height: 31px; border-radius: 5px; }
   .slot-team-name { font-size: .61rem; }
   .remove-team { width: 23px; height: 23px; opacity: .8; }
   .teams-section { padding: 13px 0 11px; }
@@ -454,9 +504,9 @@ html:fullscreen .team-card, html:-webkit-full-screen .team-card { min-height: cl
   .teams-heading h2 span { min-width: 20px; height: 20px; }
   .teams-instruction { max-width: 108px; font-size: .51rem; line-height: 1.5; text-align: right; }
   .team-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
-  .team-card { min-height: 56px; gap: 7px; padding: 6px; border-radius: 7px; }
-  .team-card img { width: 37px; height: 37px; }
-  .team-card span { font-size: .65rem; }
+  .team-card { min-height: 76px; gap: 7px; padding: 7px; border-radius: 9px; }
+  .team-card .team-logo-frame { width: 52px; height: 52px; border-radius: 9px; }
+  .team-card span:not(.team-logo-frame) { font-size: .75rem; }
   .statusbar { align-items: flex-start; padding-top: 8px; }
   .statusbar p { font-size: .56rem; line-height: 1.45; }
   .status-brand { font-size: .45rem; }
@@ -467,7 +517,7 @@ html:fullscreen .team-card, html:-webkit-full-screen .team-card { min-height: cl
   .tool-label { font-size: .46rem; }
   .tool-button { padding: 0 5px; }
   .drop-slot { gap: 4px; padding-right: 4px; }
-  .slot-logo { width: 27px; height: 27px; }
+  .slot-logo-frame { width: 27px; height: 27px; }
   .slot-team-name { font-size: .56rem; }
   .remove-team { width: 20px; height: 20px; }
 }

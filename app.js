@@ -2,22 +2,22 @@
   "use strict";
 
   const teams = [
-    { name: "FAVELA", logo: "favela.PNG" },
+    { name: "FAVELA", logo: "favela.PNG", logoScale: 1.16 },
     { name: "Eibar", logo: "EIBAR.PNG" },
     { name: "M7", logo: "M7.PNG" },
-    { name: "JET-7", logo: "Jet7.PNG" },
+    { name: "JET-7", logo: "Jet7.PNG", logoScale: 1.5 },
     { name: "Vortex FC", logo: "Vortex Fc.PNG" },
-    { name: "Atlatico", logo: "ATLATICO.PNG" },
+    { name: "Atlatico", logo: "ATLATICO.PNG", logoScale: 1.2 },
     { name: "CULERS", logo: "culers.png" },
     { name: "FC DECKO", logo: "fc_decko_logo_transparent_pro.png" },
     { name: "Eagles", logo: "eagles.PNG" },
     { name: "Pulgas", logo: "PUBLGAS FC.PNG" },
     { name: "Black Panthers", logo: "blackPanthers.PNG" },
     { name: "Les Gof", logo: "LESGOF.PNG" },
-    { name: "The Kings", logo: "thekings.PNG" },
+    { name: "The Kings", logo: "thekings.PNG", logoScale: 1.3 },
     { name: "GialloNero", logo: "Giallo NEro.PNG" },
     { name: "Black Boys", logo: "Blackboys.PNG" },
-    { name: "XMeta Gang", logo: "x_meta_gang.png" }
+    { name: "XMeta Gang", logo: "x_meta_gang.png", logoScale: 1.14 }
   ];
   const teamByName = new Map(teams.map((team) => [team.name, team]));
   const groupNames = ["A", "B", "C", "D"];
@@ -161,11 +161,16 @@
         slot.append(number);
         if (teamName) {
           const team = teamByName.get(teamName);
+          const logoFrame = document.createElement("span");
+          logoFrame.className = "team-logo-frame slot-logo-frame";
           const logo = document.createElement("img");
           logo.className = "slot-logo";
           logo.src = team.logo;
           logo.alt = "";
+          logo.decoding = "async";
           logo.dataset.teamLogo = team.name;
+          logo.style.setProperty("--logo-scale", String(team.logoScale || 1));
+          logoFrame.append(logo);
           const name = document.createElement("span");
           name.className = "slot-team-name";
           name.textContent = team.name;
@@ -177,7 +182,7 @@
           remove.setAttribute("tabindex", "0");
           remove.setAttribute("aria-label", `Retirer ${team.name} du groupe ${group}`);
           remove.textContent = "×";
-          slot.append(logo, name, remove);
+          slot.append(logoFrame, name, remove);
           slot.classList.add("is-filled");
           slot.setAttribute("aria-label", `${team.name}, groupe ${group}, emplacement ${index + 1}. Cliquer pour sélectionner et déplacer.`);
           slot.dataset.team = teamName;
@@ -215,10 +220,15 @@
       logo.src = team.logo;
       logo.alt = "";
       logo.loading = "eager";
+      logo.decoding = "async";
       logo.dataset.teamLogo = team.name;
+      logo.style.setProperty("--logo-scale", String(team.logoScale || 1));
+      const logoFrame = document.createElement("span");
+      logoFrame.className = "team-logo-frame";
+      logoFrame.append(logo);
       const name = document.createElement("span");
       name.textContent = team.name;
-      card.append(logo, name);
+      card.append(logoFrame, name);
       if (selected?.name === team.name) card.classList.add("is-selected");
       return card;
     }));
