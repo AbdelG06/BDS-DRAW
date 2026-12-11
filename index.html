@@ -4,15 +4,15 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="theme-color" content="#071329">
-    <meta name="description" content="Tirage physique et manuel des groupes du tournoi de football BDS.">
-    <title>BDS Football Draw </title>
+    <meta name="description" content="Tirage numérique officiel des groupes du tournoi de football BDS.">
+    <title>BDS Football Draw</title>
     <link rel="stylesheet" href="styles.css">
   </head>
   <body>
     <div class="app-shell">
       <header class="topbar">
         <div class="identity">
-          <img class="bds-logo" src="bdslogo-transparent.png" alt="Logo officiel BDS" data-asset="BDS">
+          <img class="bds-logo" src="bdslogo-transparent.png" alt="Logo officiel BDS">
           <div class="identity-copy">
             <label class="sr-only" for="competition-name">Nom de la compétition</label>
             <input id="competition-name" class="competition-name" value="BDS FOOTBALL TOURNAMENT" maxlength="48" aria-label="Nom de la compétition, modifiable">
@@ -30,10 +30,7 @@
           </div>
         </div>
 
-        <div class="toolbar" aria-label="Commandes de l'organisateur">
-          <button type="button" class="tool-button" id="undo-button" title="Annuler le dernier changement" disabled>
-            <span aria-hidden="true">↶</span><span class="tool-label">ANNULER</span>
-          </button>
+        <div class="toolbar" aria-label="Commandes de présentation">
           <button type="button" class="tool-button" id="fullscreen-button">
             <span aria-hidden="true">⛶</span><span class="tool-label">MODE PLEIN ÉCRAN</span>
           </button>
@@ -43,52 +40,82 @@
           <label class="sr-only" for="export-format">Format d’exportation</label>
           <select id="export-format" class="format-select" aria-label="Format d’exportation">
             <option value="landscape">Paysage · 1920 × 1080</option>
-            <option value="portrait">Instagram · 1080 × 1350</option>
+            <option value="portrait">Portrait · 1080 × 1350</option>
             <option value="landscape-4k">4K · 3840 × 2160</option>
-            <option value="portrait-2x">Instagram 2× · 2160 × 2700</option>
+            <option value="portrait-2x">Portrait 2× · 2160 × 2700</option>
           </select>
-          <button type="button" class="tool-button reset-button" id="reset-button" aria-label="Réinitialiser le tirage">
-            <span aria-hidden="true">↻</span><span class="tool-label">RÉINITIALISER</span>
+          <button type="button" class="tool-button reset-button" id="reset-button">
+            <span aria-hidden="true">↻</span><span class="tool-label">RECOMMENCER</span>
           </button>
         </div>
       </header>
 
-      <div class="completion-banner" id="completion-banner" hidden>
-        <span class="completion-star" aria-hidden="true">✦</span>
-        <span>THE GROUPS ARE SET</span>
-        <span class="completion-note">OFFICIAL GROUP DRAW RESULTS</span>
-      </div>
+      <section class="draw-stage" aria-label="Cérémonie du tirage">
+        <div class="stage-intro">
+          <p class="section-kicker">BDS FOOTBALL TOURNAMENT</p>
+          <h1 id="pot-title">OFFICIAL GROUP DRAW</h1>
+          <p class="stage-subtitle" id="stage-subtitle">Les seize équipes, quatre groupes. Que le tirage commence.</p>
+          <div class="pots-summary" id="pots-summary" aria-label="Composition des quatre pots"></div>
+          <span class="stage-live"><i></i> TIRAGE OFFICIEL</span>
+        </div>
 
-      <main class="draw-layout">
-        <section class="groups-section" aria-labelledby="groups-heading">
-          <div class="section-heading">
-            <div>
-              <p class="section-kicker">LE TIRAGE OFFICIEL</p>
-              <h1 id="groups-heading">LES GROUPES</h1>
-            </div>
-            <p class="section-hint" id="selection-hint">Sélectionnez un club, puis déposez-le dans un groupe.</p>
+        <div class="capsule-zone" aria-hidden="true">
+          <div class="capsule-orbit orbit-one"></div>
+          <div class="capsule-orbit orbit-two"></div>
+          <div class="draw-capsule" id="draw-capsule">
+            <span class="capsule-shine"></span>
+            <span class="capsule-mark">BDS</span>
           </div>
-          <div class="groups-grid" id="groups-grid" aria-live="polite"></div>
-        </section>
+          <span class="capsule-caption">LA CAPSULE DU TIRAGE</span>
+        </div>
 
-        <section class="teams-section" aria-labelledby="teams-heading">
-          <div class="teams-heading">
-            <div class="teams-title">
-              <p class="section-kicker">LE BOL OFFICIEL</p>
-              <h2 id="teams-heading">ÉQUIPES DISPONIBLES <span id="available-count">16</span></h2>
+        <div class="stage-actions">
+          <div class="reveal-card" id="reveal-card" aria-live="polite">
+            <div class="reveal-logo-wrap" id="reveal-logo-wrap">
+              <span class="reveal-placeholder">?</span>
             </div>
-            <p class="teams-instruction"><span class="instruction-dot"></span> Tirage physique · Placement manuel</p>
+            <div class="reveal-copy">
+              <span class="reveal-label" id="reveal-label">PROCHAINE RÉVÉLATION</span>
+              <strong class="reveal-team" id="reveal-team">Le tirage vous attend</strong>
+              <span class="reveal-group" id="reveal-group">GROUPE —</span>
+            </div>
           </div>
-          <div class="team-grid" id="team-grid" aria-label="Cartes des équipes disponibles"></div>
-        </section>
+          <div class="draw-controls">
+            <label class="interval-control" for="reveal-interval">INTERVALLE
+              <select id="reveal-interval" aria-label="Intervalle entre les révélations">
+                <option value="2500">2,5 s</option>
+                <option value="4000" selected>4 s</option>
+                <option value="6000">6 s</option>
+                <option value="8000">8 s</option>
+              </select>
+            </label>
+            <button type="button" class="action-button secondary-action" id="start-draw-button">COMMENCER LE TIRAGE</button>
+            <button type="button" class="action-button primary-action" id="auto-draw-button">TIRAGE AUTOMATIQUE</button>
+            <button type="button" class="action-button secondary-action" id="pot-next-button" disabled>POT SUIVANT</button>
+            <button type="button" class="action-button secondary-action" id="next-team-button" disabled>ÉQUIPE SUIVANTE</button>
+            <button type="button" class="action-button pause-action" id="pause-draw-button" hidden>PAUSE</button>
+            <button type="button" class="action-button secondary-action" id="resume-draw-button" hidden>REPRENDRE</button>
+            <button type="button" class="action-button sound-action" id="sound-toggle" aria-pressed="false">SON : OFF</button>
+          </div>
+        </div>
+      </section>
+
+      <main class="groups-section" aria-labelledby="groups-heading">
+        <div class="section-heading">
+          <div>
+            <p class="section-kicker">RÉPARTITION OFFICIELLE</p>
+            <h2 id="groups-heading">LES GROUPES</h2>
+          </div>
+          <p class="section-hint" id="selection-hint">Les équipes apparaîtront ici au fil du tirage.</p>
+        </div>
+        <div class="groups-grid" id="groups-grid" aria-live="polite"></div>
       </main>
 
       <footer class="statusbar">
-        <p id="status-message" role="status" aria-live="polite">En attente du tirage physique — choisissez l’équipe révélée dans le bol.</p>
+        <p id="status-message" role="status" aria-live="polite">En attente du tirage — préparez la cérémonie.</p>
         <span class="status-brand">BDS <i>•</i> OFFICIAL DRAW</span>
       </footer>
     </div>
-    <div class="drag-ghost" id="drag-ghost" aria-hidden="true" hidden></div>
     <script src="app.js"></script>
   </body>
 </html>

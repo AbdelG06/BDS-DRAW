@@ -20,35 +20,65 @@
     { name: "XMeta Gang", logo: "x_meta_gang.png", logoScale: 1.14 }
   ];
   const teamByName = new Map(teams.map((team) => [team.name, team]));
+  const pots = [
+    { letter: "A", teams: ["Eagles", "JET-7", "Black Boys", "The Kings"] },
+    { letter: "B", teams: ["Les Gof", "CULERS", "M7", "FAVELA"] },
+    { letter: "C", teams: ["GialloNero", "XMeta Gang", "Pulgas", "Black Panthers"] },
+    { letter: "D", teams: ["Eibar", "Atlatico", "FC DECKO", "Vortex FC"] }
+  ];
+  const teamPot = new Map(pots.flatMap((pot) => pot.teams.map((name) => [name, pot.letter])));
   const groupNames = ["A", "B", "C", "D"];
-  const storageKey = "bds-manual-group-draw-v3";
+  const storageKey = "bds-digital-group-draw-v5";
 
   const ui = {
     groups: document.getElementById("groups-grid"),
-    teamGrid: document.getElementById("team-grid"),
-    availableCount: document.getElementById("available-count"),
     progress: document.getElementById("progress-value"),
     progressFill: document.getElementById("progress-fill"),
     progressTrack: document.querySelector(".progress-track"),
     competition: document.getElementById("competition-name"),
     status: document.getElementById("status-message"),
     selectionHint: document.getElementById("selection-hint"),
-    undo: document.getElementById("undo-button"),
     fullscreen: document.getElementById("fullscreen-button"),
     reset: document.getElementById("reset-button"),
     export: document.getElementById("export-button"),
     format: document.getElementById("export-format"),
-    completion: document.getElementById("completion-banner"),
-    ghost: document.getElementById("drag-ghost")
+    stage: document.querySelector(".draw-stage"),
+    subtitle: document.getElementById("stage-subtitle"),
+    potTitle: document.getElementById("pot-title"),
+    potsSummary: document.getElementById("pots-summary"),
+    revealLogo: document.getElementById("reveal-logo-wrap"),
+    revealLabel: document.getElementById("reveal-label"),
+    revealTeam: document.getElementById("reveal-team"),
+    revealGroup: document.getElementById("reveal-group"),
+    start: document.getElementById("start-draw-button"),
+    automatic: document.getElementById("auto-draw-button"),
+    potNext: document.getElementById("pot-next-button"),
+    next: document.getElementById("next-team-button"),
+    pause: document.getElementById("pause-draw-button"),
+    resume: document.getElementById("resume-draw-button"),
+    interval: document.getElementById("reveal-interval"),
+    sound: document.getElementById("sound-toggle")
   };
 
   let state = {
     competition: "BDS FOOTBALL TOURNAMENT",
+    pots: potSnapshot(),
     groups: createEmptyGroups(),
-    history: []
+    assignments: [],
+    nextIndex: 0,
+    drawStatus: "idle",
+    drawMode: "controlled",
+    phase: "idle",
+    currentTeam: null,
+    potReady: true,
+    interval: 4000
   };
-  let selected = null;
-  let drag = null;
+
+  let drawTimer = null;
+  let audioContext = null;
+  let soundEnabled = false;
+  let persistenceError = false;
+  const revealDuration = 1450;
 
   function placedNames(groups = state.groups) {
     return groupNames.flatMap((group) => groups[group].filter(Boolean));
@@ -58,35 +88,106 @@
     return Object.fromEntries(groupNames.map((group) => [group, [null, null, null, null]]));
   }
 
+  function potSnapshot() {
+    return Object.fromEntries(pots.map(({ letter, teams: potTeams }) => [letter, [...potTeams]]));
+  }
+
+  function hasFixedPots(snapshot) {
+    return Boolean(snapshot && pots.every(({ letter, teams: potTeams }) =>
+      Array.isArray(snapshot[letter]) &&
+      snapshot[letter].length === potTeams.length &&
+      snapshot[letter].every((name, index) => name === potTeams[index])
+    ));
+  }
+
+  function validateFinalDraw(assignments = state.assignments, groups = state.groups, nextIndex = state.nextIndex) {
+    const errors = [];
+    const names = assignments.map((assignment) => assignment.name);
+    if (assignments.length !== teams.length || nextIndex !== teams.length) errors.push("le tirage ne contient pas 16 affectations");
+    if (new Set(names).size !== teams.length) errors.push("une équipe est dupliquée ou absente");
+    if (teams.some((team) => names.filter((name) => name === team.name).length !== 1)) errors.push("la liste des équipes ne correspond pas au tirage");
+    if (assignments.some((assignment) => !teamByName.has(assignment.name) ||
+      !groupNames.includes(assignment.group) || teamPot.get(assignment.name) !== assignment.pot)) {
+      errors.push("une équipe est affectée à un pot incorrect");
+    }
+    groupNames.forEach((group) => {
+      if (groups[group].filter(Boolean).length !== 4) errors.push(`le groupe ${group} ne contient pas quatre équipes`);
+      pots.forEach((pot) => {
+        const count = assignments.filter((assignment) => assignment.group === group && assignment.pot === pot.letter).length;
+        if (count !== 1) errors.push(`le groupe ${group} ne contient pas exactement une équipe du pot ${pot.letter}`);
+      });
+    });
+    pots.forEach((pot) => {
+      if (pot.teams.some((name) => assignments.filter((assignment) =>
+        assignment.name === name && assignment.pot === pot.letter
+      ).length !== 1)) errors.push(`la composition du pot ${pot.letter} n’est pas respectée`);
+    });
+    const placed = placedNames(groups);
+    if (placed.length !== teams.length || new Set(placed).size !== teams.length ||
+      teams.some((team) => !placed.includes(team.name))) {
+      errors.push("les groupes ne contiennent pas exactement les 16 équipes une seule fois");
+    }
+    if (assignments.some((assignment) => !groups[assignment.group]?.includes(assignment.name))) {
+      errors.push("les équipes affichées ne correspondent pas aux affectations calculées");
+    }
+    return [...new Set(errors)];
+  }
+
   function validState(value) {
-    if (!value || typeof value.competition !== "string" || !value.groups || !Array.isArray(value.history)) return false;
+    if (!value || typeof value.competition !== "string" || !hasFixedPots(value.pots) ||
+      !value.groups || !Array.isArray(value.assignments)) return false;
     if (!groupNames.every((group) => Array.isArray(value.groups[group]) &&
       value.groups[group].length === 4 &&
       value.groups[group].every((name) => name === null || teamByName.has(name))
     )) return false;
     const placed = placedNames(value.groups);
     if (new Set(placed).size !== placed.length || placed.some((name) => !teamByName.has(name))) return false;
-    return value.history.every((snapshot) => {
-      if (!snapshot?.groups || !groupNames.every((group) =>
-        Array.isArray(snapshot.groups[group]) &&
-        snapshot.groups[group].length === 4 &&
-        snapshot.groups[group].every((name) => name === null || teamByName.has(name))
-      )) return false;
-      const previous = placedNames(snapshot.groups);
-      return new Set(previous).size === previous.length && previous.every((name) => teamByName.has(name));
+    if (!Number.isInteger(value.nextIndex) || value.nextIndex < 0 || value.nextIndex > teams.length) return false;
+    if (!["idle", "ready", "running", "paused", "complete", "error"].includes(value.drawStatus)) return false;
+    if (!["controlled", "automatic"].includes(value.drawMode)) return false;
+    if (!["idle", "revealing"].includes(value.phase)) return false;
+    if (![2500, 4000, 6000, 8000].includes(value.interval)) return false;
+    if (typeof value.potReady !== "boolean") return false;
+    if (value.assignments.length !== 0 && value.assignments.length !== teams.length) return false;
+    if (value.assignments.length) {
+      if (value.assignments.some((entry) => !entry || !teamByName.has(entry.name) ||
+        !groupNames.includes(entry.group) || teamPot.get(entry.name) !== entry.pot)) return false;
+      if (new Set(value.assignments.map((entry) => entry.name)).size !== teams.length) return false;
+      if (!teams.every((team) => value.assignments.some((entry) => entry.name === team.name))) return false;
+      if (value.assignments.some((entry, index) => entry.pot !== pots[Math.floor(index / 4)]?.letter)) return false;
+      if (pots.some((pot) => groupNames.some((group) =>
+        value.assignments.filter((entry) => entry.pot === pot.letter && entry.group === group).length !== 1
+      ))) return false;
+    }
+    if (value.nextIndex > value.assignments.length) return false;
+    if (value.drawStatus === "complete" && value.nextIndex !== teams.length) return false;
+    if (value.phase === "revealing" && (!value.assignments.length || value.nextIndex >= teams.length)) return false;
+    const expectedGroups = createEmptyGroups();
+    value.assignments.slice(0, value.nextIndex).forEach(({ name, group }) => {
+      const emptyIndex = expectedGroups[group].indexOf(null);
+      if (emptyIndex !== -1) expectedGroups[group][emptyIndex] = name;
     });
+    if (!groupNames.every((group) => expectedGroups[group].every((name, index) => name === value.groups[group][index]))) return false;
+    if (value.drawStatus === "complete" && validateFinalDraw(value.assignments, value.groups, value.nextIndex).length) return false;
+    return true;
   }
 
   function setStatus(message) {
-    ui.status.textContent = message;
+    ui.status.textContent = persistenceError
+      ? "Sauvegarde impossible — vérifiez l’espace disponible dans le navigateur."
+      : message;
   }
 
   function persist() {
     try {
       localStorage.setItem(storageKey, JSON.stringify(state));
+      persistenceError = false;
+      return true;
     } catch (error) {
+      persistenceError = true;
       console.error("La sauvegarde locale a échoué.", error);
       setStatus("Sauvegarde impossible — vérifiez l’espace disponible dans le navigateur.");
+      return false;
     }
   }
 
@@ -102,12 +203,23 @@
       }
       state = {
         competition: parsed.competition.slice(0, 48) || "BDS FOOTBALL TOURNAMENT",
+        pots: potSnapshot(),
         groups: Object.fromEntries(groupNames.map((group) => [group, [...parsed.groups[group]]])),
-        history: parsed.history.slice(-60).map((snapshot) => ({
-          groups: Object.fromEntries(groupNames.map((group) => [group, [...snapshot.groups[group]]]))
-        }))
+        assignments: parsed.assignments.map(({ name, group, pot }) => ({ name, group, pot })),
+        nextIndex: parsed.nextIndex,
+        drawStatus: parsed.drawStatus === "running" || parsed.phase === "revealing" ? "paused" : parsed.drawStatus,
+        drawMode: parsed.drawMode,
+        phase: parsed.phase,
+        currentTeam: teamByName.has(parsed.currentTeam) ? parsed.currentTeam : null,
+        potReady: parsed.potReady,
+        interval: parsed.interval
       };
-      setStatus("Tirage restauré depuis la sauvegarde locale.");
+      if (parsed.drawStatus === "running" || parsed.phase === "revealing") {
+        persist();
+        setStatus("Tirage restauré — en pause après le rechargement. Reprenez pour continuer.");
+      } else {
+        setStatus("Tirage restauré depuis la sauvegarde locale.");
+      }
     } catch (error) {
       console.error("La sauvegarde locale n’a pas pu être lue.", error);
       setStatus("La sauvegarde locale n’a pas pu être lue.");
@@ -128,12 +240,10 @@
     for (let position = 1; position <= 4; position += 1) {
       const slot = document.createElement("div");
       slot.className = "drop-slot is-empty";
-      slot.setAttribute("role", "button");
-      slot.tabIndex = 0;
       slot.dataset.group = group;
       slot.dataset.position = String(position);
-      slot.setAttribute("aria-label", `Groupe ${group}, emplacement ${position}, vide`);
-      slot.innerHTML = `<span class="slot-number">${String(position).padStart(2, "0")}</span><span class="slot-placeholder">Déposer ici</span>`;
+      slot.setAttribute("aria-label", `Groupe ${group}, emplacement ${position}, en attente`);
+      slot.innerHTML = `<span class="slot-number">${String(position).padStart(2, "0")}</span><span class="slot-placeholder">EN ATTENTE</span>`;
       slots.append(slot);
     }
     return card;
@@ -143,6 +253,22 @@
     ui.groups.replaceChildren(...groupNames.map(makeGroup));
   }
 
+  function buildPotSummary() {
+    ui.potsSummary.replaceChildren(...pots.map((pot) => {
+      const card = document.createElement("div");
+      card.className = "pot-summary-card";
+      card.dataset.pot = pot.letter;
+      const title = document.createElement("span");
+      title.className = "pot-summary-title";
+      title.textContent = `POT ${pot.letter}`;
+      const names = document.createElement("span");
+      names.className = "pot-summary-names";
+      names.textContent = pot.teams.join(" · ");
+      card.append(title, names);
+      return card;
+    }));
+  }
+
   function renderGroups() {
     groupNames.forEach((group) => {
       const card = ui.groups.querySelector(`.group-card[data-group="${group}"]`);
@@ -150,10 +276,12 @@
       const placed = state.groups[group];
       const count = placed.filter(Boolean).length;
       card.classList.toggle("is-complete", count === 4);
+      card.classList.toggle("is-active", state.phase === "revealing" &&
+        state.assignments[state.nextIndex]?.group === group);
       card.querySelector(".group-count strong").textContent = String(count);
       slots.forEach((slot, index) => {
         const teamName = placed[index];
-        slot.classList.remove("is-filled", "is-empty", "is-selected", "is-valid", "is-hover", "is-invalid");
+        slot.classList.remove("is-filled", "is-empty");
         slot.replaceChildren();
         const number = document.createElement("span");
         number.className = "slot-number";
@@ -174,222 +302,324 @@
           const name = document.createElement("span");
           name.className = "slot-team-name";
           name.textContent = team.name;
-          const remove = document.createElement("button");
-          remove.type = "button";
-          remove.className = "remove-team";
-          remove.dataset.removeTeam = team.name;
-          remove.setAttribute("role", "button");
-          remove.setAttribute("tabindex", "0");
-          remove.setAttribute("aria-label", `Retirer ${team.name} du groupe ${group}`);
-          remove.textContent = "×";
-          slot.append(logoFrame, name, remove);
+          const pot = document.createElement("span");
+          pot.className = "pot-badge";
+          pot.textContent = `POT ${teamPot.get(team.name)}`;
+          slot.append(logoFrame, name, pot);
           slot.classList.add("is-filled");
-          slot.setAttribute("aria-label", `${team.name}, groupe ${group}, emplacement ${index + 1}. Cliquer pour sélectionner et déplacer.`);
+          slot.setAttribute("aria-label", `${team.name}, pot ${teamPot.get(team.name)}, groupe ${group}, emplacement ${index + 1}`);
           slot.dataset.team = teamName;
-          slot.dataset.sourceGroup = group;
-          if (selected?.name === teamName) slot.classList.add("is-selected");
         } else {
           const placeholder = document.createElement("span");
           placeholder.className = "slot-placeholder";
-          placeholder.textContent = "Déposer ici";
+          placeholder.textContent = "EN ATTENTE";
           slot.append(placeholder);
           slot.classList.add("is-empty");
           slot.removeAttribute("data-team");
-          slot.removeAttribute("data-source-group");
-          slot.setAttribute("aria-label", `Groupe ${group}, emplacement ${index + 1}, libre`);
-          if (selected) slot.classList.add("is-valid");
+          slot.setAttribute("aria-label", `Groupe ${group}, emplacement ${index + 1}, en attente`);
         }
       });
     });
   }
 
-  function renderTeamPool() {
-    const used = new Set(placedNames());
-    const available = teams.filter((team) => !used.has(team.name));
-    ui.availableCount.textContent = String(available.length);
-    ui.teamGrid.replaceChildren(...available.map((team, index) => {
-      const card = document.createElement("button");
-      card.type = "button";
-      card.className = "team-card";
-      card.dataset.team = team.name;
-      card.dataset.draggableName = team.name;
-      card.style.animationDelay = `${Math.min(index * 24, 250)}ms`;
-      card.setAttribute("aria-pressed", String(selected?.name === team.name));
-      card.setAttribute("aria-label", `${team.name}, équipe disponible. Cliquer pour sélectionner ou faire glisser vers un groupe.`);
-      const logo = document.createElement("img");
-      logo.src = team.logo;
-      logo.alt = "";
-      logo.loading = "eager";
-      logo.decoding = "async";
-      logo.dataset.teamLogo = team.name;
-      logo.style.setProperty("--logo-scale", String(team.logoScale || 1));
-      const logoFrame = document.createElement("span");
-      logoFrame.className = "team-logo-frame";
-      logoFrame.append(logo);
-      const name = document.createElement("span");
-      name.textContent = team.name;
-      card.append(logoFrame, name);
-      if (selected?.name === team.name) card.classList.add("is-selected");
-      return card;
-    }));
-  }
-
   function updateProgress() {
     const count = placedNames().length;
+    const activeAssignment = state.assignments[state.nextIndex];
+    const activePot = activeAssignment?.pot || (state.assignments.length ? "D" : null);
     ui.progress.innerHTML = `${count} <span>/ 16</span>`;
     ui.progressTrack.setAttribute("aria-valuenow", String(count));
     ui.progressFill.style.width = `${(count / teams.length) * 100}%`;
-    ui.undo.disabled = state.history.length === 0;
-    ui.export.disabled = count !== 16;
-    ui.completion.hidden = count !== 16;
-    if (count === 16) document.body.classList.add("draw-complete");
-    else document.body.classList.remove("draw-complete");
+    ui.export.disabled = state.drawStatus !== "complete";
+    ui.stage.classList.toggle("is-revealing", state.phase === "revealing");
+    ui.stage.classList.toggle("has-result", Boolean(state.currentTeam));
+    ui.potTitle.textContent = state.drawStatus === "complete"
+      ? "THE GROUPS ARE SET"
+      : state.drawStatus === "error" ? "DRAW VALIDATION FAILED"
+        : activePot ? `DRAWING POT ${activePot}` : "OFFICIAL GROUP DRAW";
+    ui.potsSummary.querySelectorAll(".pot-summary-card").forEach((card) => {
+      card.classList.toggle("is-active", card.dataset.pot === activePot);
+    });
+    ui.revealLogo.replaceChildren();
+    const revealedTeam = teamByName.get(state.currentTeam);
+    if (revealedTeam) {
+      const image = document.createElement("img");
+      image.src = revealedTeam.logo;
+      image.alt = `Logo ${revealedTeam.name}`;
+      image.decoding = "async";
+      ui.revealLogo.append(image);
+      ui.revealLabel.textContent = state.drawStatus === "complete" ? "TIRAGE TERMINÉ" : "DERNIÈRE ÉQUIPE RÉVÉLÉE";
+      ui.revealTeam.textContent = revealedTeam.name;
+      const assignment = state.assignments.find((entry) => entry.name === revealedTeam.name);
+      ui.revealGroup.textContent = assignment ? `POT ${assignment.pot} · GROUPE ${assignment.group}` : "GROUPE —";
+    } else {
+      ui.revealLogo.innerHTML = '<span class="reveal-placeholder">?</span>';
+      ui.revealLabel.textContent = state.phase === "revealing" ? "RÉVÉLATION EN COURS" : "PROCHAINE RÉVÉLATION";
+      ui.revealTeam.textContent = state.phase === "revealing" ? "Qui rejoindra les groupes ?" : "Le tirage vous attend";
+      ui.revealGroup.textContent = "GROUPE —";
+    }
+
+    ui.start.disabled = state.assignments.length > 0;
+    ui.automatic.disabled = ["complete", "error", "running"].includes(state.drawStatus);
+    ui.potNext.disabled = state.drawMode !== "controlled" || state.drawStatus !== "ready" ||
+      state.nextIndex === 0 || state.nextIndex >= teams.length || state.nextIndex % 4 !== 0 || state.potReady;
+    ui.next.disabled = !state.assignments.length || state.drawStatus !== "ready" ||
+      state.phase === "revealing" || !state.potReady;
+    ui.pause.hidden = state.drawStatus !== "running";
+    ui.resume.hidden = state.drawStatus !== "paused";
+    ui.interval.disabled = ["complete", "error"].includes(state.drawStatus);
+    ui.subtitle.textContent = state.drawStatus === "complete"
+      ? "OFFICIAL BDS GROUP DRAW"
+      : state.drawStatus === "error"
+        ? "Le résultat ne satisfait pas aux règles officielles."
+        : state.assignments.length && state.drawMode === "controlled" &&
+          state.nextIndex > 0 && state.nextIndex < teams.length && state.nextIndex % 4 === 0 && !state.potReady
+          ? `POT ${pots[state.nextIndex / 4].letter} prêt — passez au pot suivant pour continuer.`
+      : state.assignments.length
+        ? `${state.nextIndex} / 16 équipes placées · ${state.drawMode === "automatic" ? "mode automatique" : "mode contrôlé"}`
+        : "Les seize équipes, quatre groupes. Que le tirage commence.";
   }
 
   function render() {
     renderGroups();
-    renderTeamPool();
     updateProgress();
     ui.competition.value = state.competition;
-    if (selected) {
-      ui.selectionHint.textContent = selected.sourceGroup
-        ? `${selected.name} sélectionnée · cliquez sur un emplacement libre pour déplacer.`
-        : `${selected.name} sélectionnée · choisissez son groupe.`;
-      ui.selectionHint.classList.add("has-selection");
-    } else {
-      ui.selectionHint.textContent = "Sélectionnez un club, puis déposez-le dans un groupe.";
-      ui.selectionHint.classList.remove("has-selection");
+    ui.interval.value = String(state.interval);
+    ui.selectionHint.textContent = state.drawStatus === "complete"
+      ? "THE GROUPS ARE SET — répartition officielle complète."
+      : state.drawStatus === "error"
+        ? "Validation échouée — les résultats ne sont pas publiés."
+        : state.assignments.length && state.drawMode === "controlled" &&
+          state.nextIndex > 0 && state.nextIndex < teams.length && state.nextIndex % 4 === 0 && !state.potReady
+          ? `Pot ${pots[state.nextIndex / 4].letter} prêt à être tiré.`
+      : state.assignments.length
+        ? `${teams.length - state.nextIndex} équipe${teams.length - state.nextIndex === 1 ? "" : "s"} restante${teams.length - state.nextIndex === 1 ? "" : "s"} à révéler.`
+        : "Les équipes apparaîtront ici au fil du tirage.";
+  }
+
+  function shuffle(items) {
+    const shuffled = [...items];
+    for (let index = shuffled.length - 1; index > 0; index -= 1) {
+      const swapIndex = Math.floor(Math.random() * (index + 1));
+      [shuffled[index], shuffled[swapIndex]] = [shuffled[swapIndex], shuffled[index]];
     }
+    return shuffled;
   }
 
-  function checkpoint() {
-    state.history.push({ groups: Object.fromEntries(groupNames.map((group) => [group, [...state.groups[group]]])) });
-    if (state.history.length > 60) state.history.shift();
-  }
-
-  function placeTeam(name, targetGroup, targetPosition, sourceGroup = null) {
-    const targetIndex = Number(targetPosition) - 1;
-    if (!teamByName.has(name) || !groupNames.includes(targetGroup) || !Number.isInteger(targetIndex) || targetIndex < 0 || targetIndex > 3) return false;
-    const existingGroup = groupNames.find((group) => state.groups[group].includes(name));
-    if (existingGroup && sourceGroup !== existingGroup) {
-      setStatus(`${name} est déjà placé dans le groupe ${existingGroup}. Sélectionnez-le depuis ce groupe pour le déplacer.`);
-      return false;
-    }
-    const destinationTeam = state.groups[targetGroup][targetIndex];
-    if (destinationTeam && destinationTeam !== name) {
-      const occupiedSlot = ui.groups.querySelector(`.drop-slot[data-group="${targetGroup}"][data-position="${targetPosition}"]`);
-      occupiedSlot?.classList.add("is-invalid");
-      setStatus(`Groupe ${targetGroup}, position ${targetPosition} déjà occupé par ${destinationTeam}. Aucune équipe n’a été déplacée.`);
-      return false;
-    }
-    const currentPosition = existingGroup ? state.groups[existingGroup].indexOf(name) : -1;
-    if (existingGroup === targetGroup && currentPosition === targetIndex) {
-      selected = null;
-      render();
-      setStatus(`${name} reste dans le groupe ${targetGroup}, position ${targetPosition}.`);
-      return true;
-    }
-    checkpoint();
-    if (existingGroup) {
-      state.groups[existingGroup][currentPosition] = null;
-    }
-    state.groups[targetGroup][targetIndex] = name;
-    selected = null;
-    render();
-    persist();
-    const isComplete = state.groups[targetGroup].filter(Boolean).length === 4;
-    setStatus(isComplete
-      ? `Groupe ${targetGroup} complet — ses quatre équipes sont confirmées.`
-      : `${name} placé dans le groupe ${targetGroup}, position ${targetPosition}.`);
-    return true;
-  }
-
-  function removeTeam(name) {
-    const sourceGroup = groupNames.find((group) => state.groups[group].includes(name));
-    if (!sourceGroup) return;
-    checkpoint();
-    const sourcePosition = state.groups[sourceGroup].indexOf(name);
-    state.groups[sourceGroup][sourcePosition] = null;
-    selected = null;
-    render();
-    persist();
-    setStatus(`${name} retiré du groupe ${sourceGroup} et rendu aux équipes disponibles.`);
-  }
-
-  function undo() {
-    const snapshot = state.history.pop();
-    if (!snapshot) return;
-    state.groups = Object.fromEntries(groupNames.map((group) => [group, [...snapshot.groups[group]]]));
-    selected = null;
-    render();
-    persist();
-    setStatus("Dernier changement annulé.");
-  }
-
-  function setSelection(name, sourceGroup = null) {
-    if (!teamByName.has(name)) return;
-    if (selected?.name === name) {
-      selected = null;
-      setStatus("Sélection annulée.");
-    } else {
-      selected = { name, sourceGroup };
-      setStatus(sourceGroup
-        ? `${name} sélectionnée dans le groupe ${sourceGroup} — choisissez un emplacement libre pour la déplacer.`
-        : `${name} sélectionnée — choisissez un emplacement libre dans un groupe.`);
-    }
-    render();
-  }
-
-  function clearDropHighlights() {
-    ui.groups.querySelectorAll(".is-drop-target, .is-hover").forEach((element) => element.classList.remove("is-drop-target", "is-hover"));
-  }
-
-  function markDropTargets(pointerTarget = null) {
-    clearDropHighlights();
-    ui.groups.querySelectorAll(".group-card").forEach((card) => {
-      const group = card.dataset.group;
-      const hasEmptyPosition = card.querySelector(".drop-slot.is-empty") !== null;
-      card.classList.toggle("is-drop-target", hasEmptyPosition);
-      card.querySelectorAll(".drop-slot").forEach((slot) => {
-        const valid = slot.classList.contains("is-empty");
-        slot.classList.toggle("is-valid", valid);
-        if (valid && pointerTarget === slot) slot.classList.add("is-hover");
-      });
+  function createDraw(mode) {
+    const assignments = pots.flatMap((pot) => {
+      const shuffledTeams = shuffle(pot.teams);
+      const shuffledGroups = shuffle(groupNames);
+      return shuffledTeams.map((name, index) => ({ name, group: shuffledGroups[index], pot: pot.letter }));
     });
+    state = {
+      ...state,
+      pots: potSnapshot(),
+      groups: createEmptyGroups(),
+      assignments,
+      nextIndex: 0,
+      drawStatus: "ready",
+      drawMode: mode,
+      phase: "idle",
+      currentTeam: null,
+      potReady: true
+    };
+    persist();
+    render();
   }
 
-  function buildGhost(name, x, y) {
-    const team = teamByName.get(name);
-    const image = document.createElement("img");
-    image.src = team.logo;
-    image.alt = "";
-    const label = document.createElement("span");
-    label.textContent = team.name;
-    ui.ghost.replaceChildren(image, label);
-    ui.ghost.hidden = false;
-    ui.ghost.style.left = `${x}px`;
-    ui.ghost.style.top = `${y}px`;
-    document.body.classList.add("is-dragging");
-  }
-
-  function finishPointerDrag(event) {
-    if (!drag || drag.pointerId !== event.pointerId) return;
-    const current = drag;
-    drag = null;
-    clearDropHighlights();
-    ui.ghost.hidden = true;
-    document.body.classList.remove("is-dragging");
-    if (!current.active) return;
-    document.querySelectorAll(".is-dragging").forEach((node) => node.classList.remove("is-dragging"));
-    const target = document.elementFromPoint(event.clientX, event.clientY)?.closest(".drop-slot");
-    if (target?.classList.contains("is-empty")) {
-      placeTeam(current.name, target.dataset.group, target.dataset.position, current.sourceGroup);
-    } else if (target?.dataset.team) {
-      target.classList.add("is-invalid");
-      setStatus(`Case occupée par ${target.dataset.team}. Aucune équipe n’a été déplacée.`);
-    } else {
-      setStatus("Aucun emplacement valide sélectionné — le tirage n’a pas été modifié.");
+  function finishReveal() {
+    if (state.phase !== "revealing" || state.drawStatus === "paused") return;
+    const assignment = state.assignments[state.nextIndex];
+    if (!assignment) {
+      state.drawStatus = "paused";
+      state.phase = "idle";
+      persist();
+      render();
+      setStatus("Le prochain résultat est introuvable. Le tirage a été mis en pause sans modifier les groupes.");
+      return;
     }
+    const emptyIndex = state.groups[assignment.group].indexOf(null);
+    if (emptyIndex === -1) {
+      state.drawStatus = "paused";
+      state.phase = "idle";
+      persist();
+      render();
+      setStatus(`Aucune place libre dans le groupe ${assignment.group}. Le tirage a été mis en pause.`);
+      return;
+    }
+    state.groups[assignment.group][emptyIndex] = assignment.name;
+    state.currentTeam = assignment.name;
+    state.nextIndex += 1;
+    state.phase = "idle";
+    state.potReady = state.drawMode === "automatic" || state.nextIndex % 4 !== 0 || state.nextIndex === teams.length;
+    const validationErrors = state.nextIndex === teams.length ? validateFinalDraw() : [];
+    state.drawStatus = validationErrors.length
+      ? "error"
+      : state.nextIndex === teams.length ? "complete"
+        : state.drawMode === "automatic" ? "running" : "ready";
+    persist();
+    render();
+    playRevealSound();
+    setStatus(state.drawStatus === "error"
+      ? `Validation échouée : ${validationErrors.join(" ; ")}. Le tirage n’est pas publié.`
+      : state.drawStatus === "complete"
+        ? "THE GROUPS ARE SET — le tirage officiel est terminé."
+        : `${assignment.name} (POT ${assignment.pot}) rejoint le groupe ${assignment.group}.`);
+    if (state.drawStatus === "running") {
+      drawTimer = window.setTimeout(revealNext, state.interval);
+    }
+  }
+
+  function revealNext() {
+    const canReveal = state.drawMode === "automatic"
+      ? state.drawStatus === "running"
+      : state.drawStatus === "ready";
+    if (!state.assignments.length || state.nextIndex >= teams.length ||
+      !canReveal || state.phase === "revealing" ||
+      (state.drawMode === "controlled" && !state.potReady)) return;
+    state.phase = "revealing";
+    state.drawStatus = "running";
+    state.currentTeam = null;
+    persist();
+    render();
+    drawTimer = window.setTimeout(finishReveal, revealDuration);
+  }
+
+  function startControlledDraw() {
+    if (state.assignments.length) return;
+    createDraw("controlled");
+    setStatus("Tirage calculé et sauvegardé — cliquez sur ÉQUIPE SUIVANTE pour révéler le premier résultat.");
+  }
+
+  function startAutomaticDraw() {
+    if (!state.assignments.length) createDraw("automatic");
+    if (["complete", "error"].includes(state.drawStatus)) return;
+    state.drawMode = "automatic";
+    state.drawStatus = "running";
+    state.potReady = true;
+    persist();
+    render();
+    setStatus("Tirage automatique en cours — les résultats sont déjà calculés et sauvegardés.");
+    if (state.phase === "revealing") {
+      window.clearTimeout(drawTimer);
+      drawTimer = window.setTimeout(finishReveal, revealDuration);
+    } else {
+      revealNext();
+    }
+  }
+
+  function pauseDraw() {
+    if (state.drawStatus !== "running") return;
+    window.clearTimeout(drawTimer);
+    drawTimer = null;
+    state.drawStatus = "paused";
+    persist();
+    render();
+    setStatus("Tirage en pause — la répartition calculée est conservée.");
+  }
+
+  function resumeDraw() {
+    if (state.drawStatus !== "paused") return;
+    state.drawStatus = state.drawMode === "automatic" ? "running" : "ready";
+    persist();
+    render();
+    setStatus("Tirage repris — les résultats déjà calculés restent inchangés.");
+    if (state.phase === "revealing") {
+      state.drawStatus = "running";
+      drawTimer = window.setTimeout(finishReveal, revealDuration);
+    } else if (state.drawMode === "automatic") {
+      revealNext();
+    }
+    persist();
+    render();
+  }
+
+  function advancePot() {
+    if (state.drawMode !== "controlled" || state.drawStatus !== "ready" || state.potReady ||
+      state.nextIndex === 0 || state.nextIndex >= teams.length || state.nextIndex % 4 !== 0) return;
+    state.potReady = true;
+    persist();
+    render();
+    setStatus(`POT ${pots[state.nextIndex / 4].letter} prêt — cliquez sur ÉQUIPE SUIVANTE pour révéler.`);
+  }
+
+  function toggleSound() {
+    const AudioContextConstructor = window.AudioContext || window.webkitAudioContext;
+    if (!soundEnabled && !AudioContextConstructor) {
+      setStatus("Les effets sonores ne sont pas pris en charge par ce navigateur.");
+      return;
+    }
+    soundEnabled = !soundEnabled;
+    ui.sound.classList.toggle("is-on", soundEnabled);
+    ui.sound.setAttribute("aria-pressed", String(soundEnabled));
+    ui.sound.textContent = soundEnabled ? "SON : ON" : "SON : OFF";
+    if (!soundEnabled) {
+      setStatus("Effets sonores désactivés.");
+      return;
+    }
+    try {
+      audioContext ||= new AudioContextConstructor();
+      audioContext.resume().catch((error) => {
+        console.error("La lecture audio n’a pas pu démarrer.", error);
+        setStatus("Le son est activé, mais la lecture audio a été bloquée par le navigateur.");
+      });
+      setStatus("Effets sonores activés.");
+    } catch (error) {
+      soundEnabled = false;
+      ui.sound.classList.remove("is-on");
+      ui.sound.setAttribute("aria-pressed", "false");
+      ui.sound.textContent = "SON : OFF";
+      console.error("L’initialisation audio a échoué.", error);
+      setStatus("Les effets sonores n’ont pas pu être activés.");
+    }
+  }
+
+  function playRevealSound() {
+    if (!soundEnabled || !audioContext) return;
+    try {
+      const oscillator = audioContext.createOscillator();
+      const gain = audioContext.createGain();
+      const start = audioContext.currentTime;
+      oscillator.type = "sine";
+      oscillator.frequency.setValueAtTime(660, start);
+      oscillator.frequency.exponentialRampToValueAtTime(440, start + .16);
+      gain.gain.setValueAtTime(.0001, start);
+      gain.gain.exponentialRampToValueAtTime(.07, start + .025);
+      gain.gain.exponentialRampToValueAtTime(.0001, start + .2);
+      oscillator.connect(gain);
+      gain.connect(audioContext.destination);
+      oscillator.start(start);
+      oscillator.stop(start + .21);
+    } catch (error) {
+      console.error("L’effet sonore de révélation a échoué.", error);
+      setStatus("Une révélation a été effectuée, mais son effet sonore a échoué.");
+    }
+  }
+
+  function startNewDraw() {
+    if (!state.assignments.length) {
+      setStatus("Aucun tirage à recommencer — commencez une nouvelle cérémonie.");
+      return;
+    }
+    if (!window.confirm("Créer un nouveau tirage aléatoire ? Le résultat et la progression actuels seront supprimés.")) return;
+    window.clearTimeout(drawTimer);
+    drawTimer = null;
+    state = {
+      competition: state.competition,
+      pots: potSnapshot(),
+      groups: createEmptyGroups(),
+      assignments: [],
+      nextIndex: 0,
+      drawStatus: "idle",
+      drawMode: "controlled",
+      phase: "idle",
+      currentTeam: null,
+      potReady: true,
+      interval: state.interval
+    };
+    persist();
+    render();
+    setStatus("Nouveau tirage prêt — choisissez le mode contrôlé ou automatique.");
   }
 
   async function toggleFullscreen() {
@@ -651,13 +881,18 @@
         context.restore();
 
         const textX = imageX + logoBox + (portrait ? 13 : 17);
-        const textWidth = x + cardWidth - rowInset - textX;
+        const potLabelWidth = portrait ? 58 : 70;
+        const textWidth = x + cardWidth - rowInset - textX - potLabelWidth;
         context.textAlign = "left";
         context.textBaseline = "middle";
         context.fillStyle = "#f5f7fb";
         context.font = `700 ${fontSize}px Inter, "Segoe UI", Arial, sans-serif`;
         context.letterSpacing = "0px";
-        context.fillText(team.name, textX, centerY, textWidth);
+        context.fillText(team.name, textX, centerY, Math.max(20, textWidth));
+        context.textAlign = "right";
+        context.fillStyle = gold;
+        context.font = `700 ${portrait ? 11 : 13}px Inter, "Segoe UI", Arial, sans-serif`;
+        context.fillText(`POT ${teamPot.get(team.name)}`, x + cardWidth - rowInset - 8, centerY, potLabelWidth);
       });
     });
 
@@ -673,6 +908,10 @@
     ui.export.disabled = true;
     setStatus("Vérification des images et préparation de l’affiche haute résolution…");
     try {
+      const validationErrors = validateFinalDraw();
+      if (state.drawStatus !== "complete" || validationErrors.length) {
+        throw new Error(`Export refusé : tirage non validé${validationErrors.length ? ` (${validationErrors.join(" ; ")})` : ""}.`);
+      }
       const [logos, bds, terrain] = await Promise.all([
         loadAllLogos(),
         loadImage("bdslogo.PNG", "BDS"),
@@ -713,115 +952,30 @@
       console.error("Export PNG impossible.", error);
       setStatus(error.message || "L’export PNG a échoué.");
     } finally {
-      ui.export.disabled = placedNames().length !== 16;
+      ui.export.disabled = state.drawStatus !== "complete";
     }
   }
 
-  ui.teamGrid.addEventListener("click", (event) => {
-    const card = event.target.closest(".team-card");
-    if (!card) return;
-    setSelection(card.dataset.team);
+  ui.start.addEventListener("click", startControlledDraw);
+  ui.automatic.addEventListener("click", startAutomaticDraw);
+  ui.potNext.addEventListener("click", advancePot);
+  ui.next.addEventListener("click", revealNext);
+  ui.pause.addEventListener("click", pauseDraw);
+  ui.resume.addEventListener("click", resumeDraw);
+  ui.sound.addEventListener("click", toggleSound);
+  ui.interval.addEventListener("change", () => {
+    state.interval = Number(ui.interval.value);
+    persist();
+    setStatus(`Intervalle automatique réglé sur ${state.interval / 1000} secondes.`);
   });
-
-  ui.groups.addEventListener("click", (event) => {
-    const removeButton = event.target.closest("[data-remove-team]");
-    if (removeButton) {
-      event.stopPropagation();
-      removeTeam(removeButton.dataset.removeTeam);
-      return;
-    }
-    const slot = event.target.closest(".drop-slot");
-    if (!slot) return;
-    if (selected && slot.classList.contains("is-empty")) {
-      placeTeam(selected.name, slot.dataset.group, slot.dataset.position, selected.sourceGroup);
-      return;
-    }
-    if (selected && slot.dataset.team) {
-      slot.classList.add("is-invalid");
-      setStatus(`Groupe ${slot.dataset.group}, position ${slot.dataset.position} déjà occupé par ${slot.dataset.team}. Aucune équipe n’a été déplacée.`);
-      return;
-    }
-    if (slot.dataset.team) setSelection(slot.dataset.team, slot.dataset.sourceGroup);
-    else if (!selected) setStatus(`Emplacement libre dans le groupe ${slot.dataset.group}. Sélectionnez d’abord une équipe.`);
-  });
-
-  ui.groups.addEventListener("keydown", (event) => {
-    const remove = event.target.closest("[data-remove-team]");
-    if (remove && (event.key === "Enter" || event.key === " ")) {
-      event.preventDefault();
-      removeTeam(remove.dataset.removeTeam);
-      return;
-    }
-    const slot = event.target.closest(".drop-slot");
-    if (slot && (event.key === "Enter" || event.key === " ")) {
-      event.preventDefault();
-      slot.click();
-    }
-  });
-
-  document.addEventListener("pointerdown", (event) => {
-    if (event.button !== 0 && event.pointerType === "mouse") return;
-    const source = event.target.closest("[data-draggable-name], .drop-slot.is-filled");
-    if (!source || event.target.closest("[data-remove-team]")) return;
-    const name = source.dataset.draggableName || source.dataset.team;
-    if (!name) return;
-    drag = {
-      name,
-      sourceGroup: source.dataset.sourceGroup || null,
-      pointerId: event.pointerId,
-      startX: event.clientX,
-      startY: event.clientY,
-      active: false,
-      source
-    };
-  });
-
-  document.addEventListener("pointermove", (event) => {
-    if (!drag || drag.pointerId !== event.pointerId) return;
-    if (!drag.active && Math.hypot(event.clientX - drag.startX, event.clientY - drag.startY) >= 7) {
-      drag.active = true;
-      drag.source.classList.add("is-dragging");
-      buildGhost(drag.name, event.clientX, event.clientY);
-      markDropTargets();
-    }
-    if (!drag.active) return;
-    ui.ghost.style.left = `${event.clientX}px`;
-    ui.ghost.style.top = `${event.clientY}px`;
-    const target = document.elementFromPoint(event.clientX, event.clientY)?.closest(".drop-slot.is-empty");
-    markDropTargets(target);
-  });
-
-  document.addEventListener("pointerup", finishPointerDrag);
-  document.addEventListener("pointercancel", finishPointerDrag);
-
-  ui.undo.addEventListener("click", undo);
   ui.competition.addEventListener("input", () => {
     state.competition = ui.competition.value.slice(0, 48);
     persist();
   });
   ui.fullscreen.addEventListener("click", toggleFullscreen);
   document.addEventListener("fullscreenchange", updateFullscreenLabel);
-  ui.reset.addEventListener("click", () => {
-    if (!window.confirm("Réinitialiser complètement le tirage ? Toutes les équipes seront replacées dans le bol.")) return;
-    state.groups = createEmptyGroups();
-    state.history = [];
-    selected = null;
-    render();
-    persist();
-    setStatus("Tirage réinitialisé — les 16 équipes sont disponibles.");
-  });
+  ui.reset.addEventListener("click", startNewDraw);
   ui.export.addEventListener("click", exportImage);
-  document.addEventListener("keydown", (event) => {
-    if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "z") {
-      event.preventDefault();
-      undo();
-    }
-    if (event.key === "Escape" && selected) {
-      selected = null;
-      render();
-      setStatus("Sélection annulée.");
-    }
-  });
 
   function validateAssets() {
     const failures = [];
@@ -842,6 +996,7 @@
   function init() {
     restore();
     buildGroups();
+    buildPotSummary();
     render();
     validateAssets();
   }

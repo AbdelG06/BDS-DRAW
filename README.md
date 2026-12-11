@@ -4,21 +4,18 @@
 
 <h1 align="center">BDSF FOOTBALL DRAW</h1>
 
-<p align="center"><em>An Interactive Football Tournament Group Draw Platform.</em></p>
+<p align="center"><em>Official digital group draw for the BDS football tournament.</em></p>
 
 ## Présentation
 
-BDSF Football Draw est une application web interactive conçue pour accompagner l’organisation des tirages au sort de compétitions de football. Elle permet de visualiser les équipes disponibles et de composer les groupes A, B, C et D dans une interface claire et intuitive.
+BDS Football Draw répartit les 16 équipes dans quatre groupes en tirant séparément les quatre pots officiels. Pour chaque pot, Fisher–Yates mélange ses équipes et les groupes : chaque groupe reçoit ainsi exactement une équipe de chaque pot. La répartition complète est sauvegardée avant la première révélation.
 
-## Objectif
+## Utilisation
 
-Le tirage est réalisé physiquement par les organisateurs à l’aide d’un bol contenant les noms des équipes. L’application ne choisit pas les groupes : elle permet à l’organisateur de placer manuellement chaque équipe dans le groupe et à la position de son choix.
+1. Cliquez sur **COMMENCER LE TIRAGE** pour calculer et sauvegarder le tirage complet en mode contrôlé.
+2. Cliquez sur **ÉQUIPE SUIVANTE** pour révéler une équipe. Après quatre révélations, validez **POT SUIVANT** pour continuer.
+3. **LANCER AUTOMATIQUEMENT** effectue les quatre pots dans l’ordre. Réglez l’intervalle, activez éventuellement le son et utilisez pause/reprise sans changer les résultats.
+4. Utilisez **MODE PLEIN ÉCRAN** pour la projection. Les pots, affectations et progression sont sauvegardés localement et restaurés au rechargement.
+5. Après validation automatique des quatre groupes, exportez l’affiche PNG en 1920 × 1080 ou 1080 × 1350.
 
-## Fonctionnalités principales
-
-- Gestion de 16 équipes réparties en 4 groupes de 4.
-- Placement manuel des équipes par glisser-déposer ou sélection.
-- Liberté de choisir chaque groupe et chaque position.
-- Mode plein écran adapté aux projections pendant les événements.
-- Interface moderne et responsive.
-- Exportation de la composition finale en image PNG.
+**NOUVEAU TIRAGE** demande confirmation avant de supprimer la répartition actuelle et d’en calculer une nouvelle.
